@@ -1,25 +1,48 @@
-# Radar PUCP: arquitectura de un sistema de gestión de aulas
+# Radar PUCP: arquitectura de software
 
-Radar PUCP es un sistema que propusimos para encontrar aulas libres en el campus de la PUCP. Muestra la ocupación de cada aula en tiempo real sobre un mapa 2D del campus. Los estudiantes pueden reservar un aula por unos minutos y confirmar que la están usando, y la app los guía hasta ella. El aforo sale de las cámaras IP que ya tiene el campus: un servicio de visión artificial cuenta a las personas sin guardar imágenes.
+Proyecto del curso Arquitectura de Software (1INF31), PUCP 2026-2. Equipo de 6. La fuente es el informe final del grupo (Laboratorio 7), escrito con la plantilla arc42.
 
-Fue el proyecto del curso Arquitectura de Software (1INF31), PUCP, 2026-2, en un equipo de 6. Este repositorio tiene solo la arquitectura (vistas UML y decisiones de diseño). No hubo implementación.
+## El problema
+
+Los alumnos de pregrado de la PUCP (31 516 en 2025-2) no tienen cómo saber qué aulas regulares están vacías entre clases. Terminan recorriendo pabellones o estudiando en lugares con ruido.
+
+## Qué hace Radar PUCP
+
+- Mapa 2D del campus con un semáforo de ocupación por aula: verde (menos de 50 %), ámbar (50 a 75 %), rojo (más de 75 %) y gris (en mantenimiento).
+- Calcula el aforo cada 3 minutos contando personas con visión artificial sobre las cámaras de seguridad que ya existen. Las imágenes se descartan apenas se procesan y no se guardan rostros.
+- Cruza la ocupación con los horarios académicos para no mostrar aulas con clase.
+- Filtros por equipamiento, accesibilidad y pabellón.
+- Reservas temporales de 15 minutos, solo dentro del campus (geofencing).
+- Ruta más corta hasta el aula con A* sobre el mapa.
+- App móvil y web multirol (estudiante, personal de monitoreo, administrador). La navegación con GPS y las notificaciones push son solo de la app.
 
 ## Mi rol
 
-Fui el arquitecto de software del equipo: definí los componentes lógicos y sus interfaces y modelé la arquitectura en UML (contexto, bloques, ejecución y despliegue).
+Arquitecto de software: definí los componentes lógicos y sus interfaces y modelé la arquitectura en UML (diagramas de esta carpeta).
 
-## Qué hace el sistema
+## Metas de calidad
 
-- **Mapa de aforos en tiempo real**: cada aula tiene un semáforo según su ocupación, con filtros, favoritos y recomendaciones.
-- **Reserva temporal**: el aula queda bloqueada por unos minutos. El estudiante tiene que confirmar que llegó; si no lo hace, la reserva se libera sola y recibe una penalización.
-- **Conteo con visión artificial**: los fotogramas se procesan solo en memoria y se descartan apenas se obtiene el número de personas.
-- **Geofencing**: valida que el estudiante esté dentro del campus y que haya llegado al aula para confirmar la reserva.
-- **Navegación A\***: ruta paso a paso hasta el aula, que se recalcula si el estudiante se desvía.
-- **Monitoreo técnico**: alertas cuando una cámara deja de transmitir y registro de incidencias.
+| Meta | Escenario |
+|---|---|
+| Rendimiento | El mapa y la lista cargan en 2 s o menos con 1 500 a 1 600 consultas simultáneas en el cambio de hora. |
+| Privacidad | Ninguna imagen se guarda después de contar personas (Ley N.° 29733). |
+| Tolerancia a fallos | Si una cámara deja de enviar datos, se alerta al personal en 1 minuto y no se muestra un aforo vencido. |
+| Autenticación | Solo entran usuarios con vínculo activo, por el SSO de la PUCP. |
+| Extensibilidad | Se agregan pabellones, aulas o cámaras sin tocar el código. |
+| Modularidad | Cambiar una regla de negocio afecta a un solo módulo del backend. |
 
-Usuarios: estudiantes, personal de monitoreo y administradores de la plataforma.
+## Estilos de arquitectura
 
-## Componentes lógicos e interfaces
+Arquitectura híbrida con tres contenedores de negocio:
+
+- **Backend (monolito modular):** reúne los módulos de negocio (CL1, CL2, CL4 a CL10). Se escala con réplicas detrás de NGINX y los límites entre módulos se verifican con Spring Modulith.
+- **Servicio de visión (tuberías y filtros):** captura, detección, conteo, validación y publicación. Corre en el campus, junto a las cámaras, con GPU.
+- **Ejecutor de consultas institucionales (tuberías y filtros):** única vía de solo lectura hacia los horarios y aulas de la base de la PUCP.
+- **Eventos con broker (RabbitMQ)** entre visión y backend para los conteos, fallas de cámara, alertas y notificaciones.
+
+Infraestructura de apoyo: NGINX, Redis, RabbitMQ, PostgreSQL y monitoreo.
+
+## Componentes lógicos
 
 | Componente | Responsabilidad | Interfaces que ofrece |
 |---|---|---|
@@ -34,28 +57,28 @@ Usuarios: estudiantes, personal de monitoreo y administradores de la plataforma.
 | CL9 Planificador de Tareas Periódicas | Dispara el análisis de video, la verificación de cámaras y la sincronización de horarios | `DISPARO_ANALISIS_API`, `DISPARO_VERIFICACION_API`, `SINCRONIZACION_HORARIOS_API` |
 | CL10 Gestión de Notificaciones | Recibe eventos, arma la notificación, la envía por push y registra si se entregó | `NOTIFICACIONES_API`, `NOTIFICACION_RESERVA_API` |
 
-Sistemas externos y lo que exponen:
+## Tecnología
 
-- Servicio SSO PUCP: `AUTENTICACION_INSTITUCIONAL_API`
-- Cámaras IP del campus: `VIDEO_STREAMING_API`
-- Servicio de geolocalización: `GEOPOSICIONAMIENTO_EXTERNO_API`
-- Notificaciones push (FCM): `NOTIFICACION_PUSH_API`
-- Base de datos institucional de horarios: `BD_INSTITUCIONAL_API`
-
-## Despliegue
-
-- **Clientes**: app móvil en Flutter (Android e iOS) y una web SPA. La web no tiene navegación A\* ni notificaciones push.
-- **Nube**: WAF, NGINX como balanceador y API Gateway, y el backend replicado (2 o más instancias) con CL1, CL2 y CL4 a CL10. Se apoya en Redis, PostgreSQL + PostGIS y RabbitMQ.
-- **Dentro del campus**: un servidor de visión artificial con GPU (OpenCV / YOLO) que corre CL3 junto a las cámaras, y un agente que consulta la base de datos institucional.
-
-También hay una variante de nivel 2 en la que cada componente lógico se despliega como microservicio detrás del API Gateway.
+- Backend y ejecutor: Java 21, Spring Boot 3.5, Spring Modulith 1.4, Spring Security 6.5 (OIDC o SAML con el SSO), Resilience4j.
+- Visión: Python 3.12, OpenCV 4.11, YOLO11 y TensorRT 10 sobre GPU NVIDIA.
+- Clientes: Flutter 3.32 (móvil y web) con OpenStreetMap y flutter_map; notificaciones con Firebase Cloud Messaging.
+- Datos: PostgreSQL 16 y Redis (temporizadores de reservas y penalizaciones).
+- Guía A* y geofencing: JGraphT y JTS.
+- Despliegue: Docker, AWS EC2 en sa-east-1, VPN Site-to-Site con el campus, GitHub Actions y Amazon ECR. Observabilidad con Prometheus, Grafana y Loki.
 
 ## Decisiones de arquitectura
 
-1. **Visión artificial en un servidor local, procesando en RAM.** La Ley 29733 de protección de datos personales no permite guardar rostros ni imágenes de los estudiantes. Procesar en el campus además baja la latencia y no satura el enlace a la nube. A cambio, hay que mantener hardware propio con GPU.
-2. **Redis para el aforo y los temporizadores.** Los bloqueos de 5 minutos, el plazo de 15 minutos para confirmar y la penalización de 10 minutos se manejan con TTL. Así el mapa carga en 2 segundos o menos aun con 1500–1600 solicitudes simultáneas en el cambio de hora.
-3. **SSO institucional obligatorio (OAuth2 / SAML).** Solo entran estudiantes matriculados y personal autorizado. El costo es depender de que el SSO esté disponible.
-4. **RabbitMQ para desacoplar.** Visión, monitoreo, aforo y notificaciones se comunican por colas, así un pico o la caída de un módulo no bloquea al backend.
+El informe documenta 26 ADR. Las principales:
+
+1. Visión artificial en un servidor local del campus, con procesamiento solo en RAM (privacidad).
+2. Redis para los temporizadores de reservas y penalizaciones.
+3. Integración obligatoria con el SSO de la PUCP.
+4. RabbitMQ para desacoplar visión y backend.
+5. Monolito modular con la visión como servicio aparte.
+6. Despliegue híbrido (nube y campus) con escalamiento horizontal.
+7. Persistencia de reservas con consistencia transaccional.
+8. NGINX como servidor web, proxy reverso y balanceador.
+9. El ejecutor de consultas como única vía hacia la base de la PUCP.
 
 ## Diagramas
 
@@ -72,7 +95,3 @@ Están en [`diagramas/`](diagramas/) en formato draw.io. Para verlos, abre [app.
 - VD-N1-01 y VD-N2-01: despliegue en dos niveles de infraestructura.
 
 **[radar-pucp-contenedores-nivel1.drawio](diagramas/radar-pucp-contenedores-nivel1.drawio)**: vista de contenedores de nivel 1. Muestra la app móvil, la web, el backend, el servicio de visión y el agente on-premise, con sus interfaces hacia los sistemas externos.
-
-## Herramientas
-
-UML 2.x, draw.io y arc42 como plantilla del documento de arquitectura.
