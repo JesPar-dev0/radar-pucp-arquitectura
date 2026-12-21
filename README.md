@@ -1,6 +1,6 @@
 # Radar PUCP: arquitectura de software
 
-Proyecto del curso Arquitectura de Software (1INF31), PUCP 2026.
+Proyecto universitario en equipo (PUCP, 2026).
 
 ## El problema
 
