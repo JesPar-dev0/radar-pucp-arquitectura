@@ -1,6 +1,6 @@
 # Radar PUCP: arquitectura de software
 
-Proyecto del curso Arquitectura de Software (1INF31), PUCP 2026-2. Equipo de 6. La fuente es el informe final del grupo (Laboratorio 7), escrito con la plantilla arc42.
+Proyecto del curso Arquitectura de Software (1INF31), PUCP 2026.
 
 ## El problema
 
