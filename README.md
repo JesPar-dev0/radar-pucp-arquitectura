@@ -1,26 +1,36 @@
 # Radar PUCP: arquitectura de software
 
-Proyecto universitario en equipo (PUCP, 2026).
+Diseño de la arquitectura de una app que muestra qué aulas del campus están libres en este momento, contando personas con las cámaras que ya existen.
+
+Proyecto universitario en equipo (PUCP, 2026). Yo fui el arquitecto de software.
+
+![Vista de contenedores de Radar PUCP](diagramas/contenedores.png)
 
 ## El problema
 
-Los alumnos de pregrado de la PUCP (31 516 en 2025-2) no tienen cómo saber qué aulas regulares están vacías entre clases. Terminan recorriendo pabellones o estudiando en lugares con ruido.
+Los alumnos de pregrado de la PUCP (31 516 en 2025-2) no tienen cómo saber qué aulas están vacías entre clases. Terminan recorriendo pabellones o estudiando en lugares con ruido.
 
-## Qué hace Radar PUCP
+## La solución
 
-- Mapa 2D del campus con un semáforo de ocupación por aula: verde (menos de 50 %), ámbar (50 a 75 %), rojo (más de 75 %) y gris (en mantenimiento).
-- Calcula el aforo cada 3 minutos contando personas con visión artificial sobre las cámaras de seguridad que ya existen. Las imágenes se descartan apenas se procesan y no se guardan rostros.
-- Cruza la ocupación con los horarios académicos para no mostrar aulas con clase.
-- Filtros por equipamiento, accesibilidad y pabellón.
-- Reservas temporales de 15 minutos, solo dentro del campus (geofencing).
-- Ruta más corta hasta el aula con A* sobre el mapa.
-- App móvil y web multirol (estudiante, personal de monitoreo, administrador). La navegación con GPS y las notificaciones push son solo de la app.
+- Un mapa del campus con un semáforo por aula: verde, ámbar, rojo o gris si está en mantenimiento.
+- El aforo se calcula cada 3 minutos con visión artificial sobre las cámaras de seguridad. Las imágenes se procesan en memoria y se descartan; no se guardan rostros.
+- La ocupación se cruza con los horarios para no mostrar aulas con clase.
+- Reservas de 15 minutos dentro del campus y ruta más corta hasta el aula (A\*).
 
-## Mi rol
+## Mi parte
 
-Arquitecto de software: definí los componentes lógicos y sus interfaces y modelé la arquitectura en UML (diagramas de esta carpeta).
+Definí los 10 componentes lógicos del sistema y sus interfaces, y modelé la arquitectura en UML: 22 diagramas de contexto, bloques, actividades, estados y despliegue. La decisión central fue separar la visión artificial en un servidor del campus, para que ninguna imagen salga de la red de la universidad, y dejar el resto como un monolito modular en la nube.
 
-## Metas de calidad
+![Vista de despliegue](diagramas/despliegue.png)
+
+## Cómo verlo
+
+Las imágenes de arriba salen de los archivos draw.io de [`diagramas/`](diagramas/). Para ver las 22 páginas, abre [radar-pucp-vistas-uml.drawio](diagramas/radar-pucp-vistas-uml.drawio) en [app.diagrams.net](https://app.diagrams.net) (*Archivo → Abrir desde → Dispositivo*) o en draw.io de escritorio.
+
+## Detalle de la arquitectura
+
+<details>
+<summary>Metas de calidad</summary>
 
 | Meta | Escenario |
 |---|---|
@@ -31,7 +41,10 @@ Arquitecto de software: definí los componentes lógicos y sus interfaces y mode
 | Extensibilidad | Se agregan pabellones, aulas o cámaras sin tocar el código. |
 | Modularidad | Cambiar una regla de negocio afecta a un solo módulo del backend. |
 
-## Estilos de arquitectura
+</details>
+
+<details>
+<summary>Estilos de arquitectura</summary>
 
 Arquitectura híbrida con tres contenedores de negocio:
 
@@ -42,7 +55,10 @@ Arquitectura híbrida con tres contenedores de negocio:
 
 Infraestructura de apoyo: NGINX, Redis, RabbitMQ, PostgreSQL y monitoreo.
 
-## Componentes lógicos
+</details>
+
+<details>
+<summary>Componentes lógicos</summary>
 
 | Componente | Responsabilidad | Interfaces que ofrece |
 |---|---|---|
@@ -57,7 +73,10 @@ Infraestructura de apoyo: NGINX, Redis, RabbitMQ, PostgreSQL y monitoreo.
 | CL9 Planificador de Tareas Periódicas | Dispara el análisis de video, la verificación de cámaras y la sincronización de horarios | `DISPARO_ANALISIS_API`, `DISPARO_VERIFICACION_API`, `SINCRONIZACION_HORARIOS_API` |
 | CL10 Gestión de Notificaciones | Recibe eventos, arma la notificación, la envía por push y registra si se entregó | `NOTIFICACIONES_API`, `NOTIFICACION_RESERVA_API` |
 
-## Tecnología
+</details>
+
+<details>
+<summary>Tecnología</summary>
 
 - Backend y ejecutor: Java 21, Spring Boot 3.5, Spring Modulith 1.4, Spring Security 6.5 (OIDC o SAML con el SSO), Resilience4j.
 - Visión: Python 3.12, OpenCV 4.11, YOLO11 y TensorRT 10 sobre GPU NVIDIA.
@@ -66,7 +85,10 @@ Infraestructura de apoyo: NGINX, Redis, RabbitMQ, PostgreSQL y monitoreo.
 - Guía A* y geofencing: JGraphT y JTS.
 - Despliegue: Docker, AWS EC2 en sa-east-1, VPN Site-to-Site con el campus, GitHub Actions y Amazon ECR. Observabilidad con Prometheus, Grafana y Loki.
 
-## Decisiones de arquitectura
+</details>
+
+<details>
+<summary>Decisiones de arquitectura</summary>
 
 El informe documenta 26 ADR. Las principales:
 
@@ -80,7 +102,10 @@ El informe documenta 26 ADR. Las principales:
 8. NGINX como servidor web, proxy reverso y balanceador.
 9. El ejecutor de consultas como única vía hacia la base de la PUCP.
 
-## Diagramas
+</details>
+
+<details>
+<summary>Lista de diagramas</summary>
 
 Están en [`diagramas/`](diagramas/) en formato draw.io. Para verlos, abre [app.diagrams.net](https://app.diagrams.net) y usa *Archivo → Abrir desde → Dispositivo*, o usa draw.io de escritorio. Cada pestaña es un diagrama.
 
@@ -95,3 +120,5 @@ Están en [`diagramas/`](diagramas/) en formato draw.io. Para verlos, abre [app.
 - VD-N1-01 y VD-N2-01: despliegue en dos niveles de infraestructura.
 
 **[radar-pucp-contenedores-nivel1.drawio](diagramas/radar-pucp-contenedores-nivel1.drawio)**: vista de contenedores de nivel 1. Muestra la app móvil, la web, el backend, el servicio de visión y el agente on-premise, con sus interfaces hacia los sistemas externos.
+
+</details>
